@@ -3,7 +3,7 @@
 // including the ID photo) for the insurance-agent Excel export on the HR
 // Compliance page. Also lists active, non-exempt 1099 employees who haven't
 // filled it out yet so the export can show who's missing (W-2 employees are
-// paid through ADP and don't fill out this form).
+// paid through ADP and don't fill out this form, unless users.wc_required).
 ini_set('display_errors', 0);
 set_exception_handler(function ($e) { http_response_code(500); echo json_encode(['error' => $e->getMessage()]); exit; });
 require_once __DIR__ . '/../config/cors.php';
@@ -36,7 +36,7 @@ $missing = $pdo->query(
      FROM users u
      LEFT JOIN employee_agreements ea
             ON ea.user_id = u.id AND ea.agreement_type = 'workers_comp' AND ea.signed_at IS NOT NULL
-     WHERE u.is_active = 1 AND u.role != 'contractor' AND u.pay_type != 'w2'
+     WHERE u.is_active = 1 AND u.role != 'contractor' AND (u.pay_type != 'w2' OR u.wc_required = 1)
        AND u.wc_exempt = 0 AND u.hr_exempt = 0 AND ea.id IS NULL
      ORDER BY u.name"
 )->fetchAll();

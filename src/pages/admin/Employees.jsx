@@ -41,7 +41,7 @@ function annotateSalaryHistory(history) {
 const EMPTY = {
   name: '', email: '', phone: '', address: '', role: 'employee',
   pay_type: 'w2', pay_structure: 'hourly', pay_rate: '', gas_weekly_allowance: '',
-  default_job_id: '', default_job_fixed: false, wc_exempt: false, hr_exempt: false,
+  default_job_id: '', default_job_fixed: false, wc_exempt: false, wc_required: false, hr_exempt: false,
 }
 
 // A sensitive field (Tax ID, bank account #) the server sends back masked
@@ -232,6 +232,7 @@ export default function AdminEmployees() {
       default_job_id: emp.default_job_id ?? '',
       default_job_fixed: !!Number(emp.default_job_fixed),
       wc_exempt: !!Number(emp.wc_exempt),
+      wc_required: !!Number(emp.wc_required),
       hr_exempt: !!Number(emp.hr_exempt),
     })
     setError('')
@@ -264,6 +265,7 @@ export default function AdminEmployees() {
       }),
       ...(modal !== 'create' && form.role !== 'contractor' && {
         wc_exempt: form.wc_exempt ? 1 : 0,
+        wc_required: form.wc_required ? 1 : 0,
         hr_exempt: form.hr_exempt ? 1 : 0,
       }),
       // Contractors invoice per job and never clock in, so they're never
@@ -494,7 +496,18 @@ export default function AdminEmployees() {
                     onChange={(e) => setForm((f) => ({ ...f, wc_exempt: e.target.checked }))} />
                   <span>
                     <span className="text-sm font-medium text-gray-700 block">Exempt from workers' comp form</span>
-                    <span className="text-xs text-gray-400">Won't be asked to fill out the Workers' Compensation Quote Request (no orange banner). W-2 employees (paid through ADP) are never asked.</span>
+                    <span className="text-xs text-gray-400">Won't be asked to fill out the Workers' Compensation Quote Request (no orange banner). W-2 employees (paid through ADP) aren't asked unless "Require" is ticked below.</span>
+                  </span>
+                </label>
+              )}
+
+              {modal !== 'create' && form.pay_type === 'w2' && !form.wc_exempt && (
+                <label className="flex items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 cursor-pointer hover:bg-gray-50">
+                  <input type="checkbox" className="mt-0.5" checked={!!form.wc_required}
+                    onChange={(e) => setForm((f) => ({ ...f, wc_required: e.target.checked }))} />
+                  <span>
+                    <span className="text-sm font-medium text-gray-700 block">Require workers' comp form</span>
+                    <span className="text-xs text-gray-400">Ask this W-2 employee to fill out the Workers' Compensation Quote Request even though they're paid through ADP.</span>
                   </span>
                 </label>
               )}

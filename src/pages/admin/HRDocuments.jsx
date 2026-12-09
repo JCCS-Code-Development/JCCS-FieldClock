@@ -21,7 +21,8 @@ const ALL_TYPES = [
 
 const W2_ONLY = ['i9', 'w4']
 // Workers' comp is for 1099 people only — W-2 employees are paid through ADP.
-const wcNotApplicable = (emp) => emp.pay_type === 'w2' && !emp.agreements?.workers_comp
+// An admin can still require it for a W-2 employee (users.wc_required).
+const wcNotApplicable = (emp) => emp.pay_type === 'w2' && !emp.wc_required && !emp.agreements?.workers_comp
 
 const WC_FILING_LABEL = { individual: 'Individual', company: 'Company' }
 

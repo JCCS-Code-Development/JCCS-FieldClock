@@ -557,6 +557,7 @@ export default function MyDocuments() {
   const fmtDateTime = (iso) => format(parseISO(iso), "MMMM d, yyyy 'at' h:mm a", { locale: dfLocale })
   const [agreements, setAgreements]     = useState([])
   const [wcExempt, setWcExempt]         = useState(false)
+  const [wcRequired, setWcRequired]     = useState(false)  // W-2 employee an admin asked to fill out workers' comp
   const [hrExempt, setHrExempt]         = useState(false)
   const [loading, setLoading]           = useState(true)
   const [activeType, setActiveType]     = useState(null)
@@ -579,7 +580,8 @@ export default function MyDocuments() {
 
   const requiredDefs = hrExempt ? [] : AGREEMENT_DEFS.filter((d) =>
     !(d.id === 'workers_comp' && wcExempt) &&
-    (d.required_for.includes('all') || d.required_for.includes(user?.pay_type === 'w2' ? 'w2' : '1099'))
+    (d.required_for.includes('all') || d.required_for.includes(user?.pay_type === 'w2' ? 'w2' : '1099') ||
+      (d.id === 'workers_comp' && wcRequired))
   )
 
   // Always ask for our own record by user_id. Without it, an admin viewing
@@ -590,7 +592,7 @@ export default function MyDocuments() {
     if (!user?.id) return
     setLoading(true)
     listAgreements({ user_id: user.id })
-      .then((d) => { setAgreements(d.agreements ?? []); setWcExempt(!!d.wc_exempt); setHrExempt(!!d.hr_exempt) })
+      .then((d) => { setAgreements(d.agreements ?? []); setWcExempt(!!d.wc_exempt); setWcRequired(!!d.wc_required); setHrExempt(!!d.hr_exempt) })
       .finally(() => setLoading(false))
   }, [user?.id])
 
