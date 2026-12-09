@@ -455,7 +455,8 @@ function WcField({ f, data, onChange, disabled, lang, L }) {
   const value    = data[f.key]
   const setValue = (v) => onChange({ ...data, [f.key]: v })
   const required = typeof f.required === 'function' ? f.required(data) : f.required
-  const label    = wcLabel(f, data, lang)
+  // The red required-star replaces the PDF's "*" footnote marker, so drop it then.
+  const label    = required ? wcLabel(f, data, lang).replace(/\*$/, '') : wcLabel(f, data, lang)
   let input
   if (f.type === 'yesno' || f.type === 'choice' || f.type === 'checks') {
     input = <WcChoice name={f.key} options={f.options} value={value} multi={f.type === 'checks'} onChange={setValue} disabled={disabled} L={L} />
