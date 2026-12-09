@@ -11,7 +11,7 @@ import Spinner from '../../components/ui/Spinner'
 import LoanNoteOverlay from '../../components/LoanNoteOverlay'
 import { listMyLoanNotes } from '../../api/loans'
 import { formatCurrency } from '../../utils/format'
-import { WC_PLANS, WC_TRADES, WC_TIERS, WC_DEPENDENT_SLOTS } from '../../utils/workersComp'
+import { wcVisibleFields, wcVisibleSections, wcLabel, validateWorkersComp } from '../../utils/workersComp'
 
 const COMPANY = { name: 'JCCS Services LLC', state: 'South Carolina' }
 
@@ -61,10 +61,10 @@ const AGREEMENT_DEFS = [
   },
   {
     id: 'workers_comp',
-    title: "Workers' Compensation Coverage",
-    desc: 'Choose a ghost policy (default) or premium plan with health coverage.',
-    title_es: 'Cobertura de Compensación Laboral',
-    desc_es: 'Elija una póliza fantasma (predeterminada) o un plan premium con cobertura de salud.',
+    title: "Workers' Compensation Quote Request",
+    desc: 'Information the insurance agent needs to quote your workers\' comp, as an individual or as a company.',
+    title_es: "Solicitud de Cotización — Workers' Compensation",
+    desc_es: 'Información que el agente de seguros necesita para cotizar su workers\' comp, como individuo o como compañía.',
     required_for: ['all'],
     has_form: true,
   },
@@ -420,303 +420,131 @@ function W4Form({ data, onChange, disabled }) {
   )
 }
 
-// ─── Main page ────────────────────────────────────────────────────────────────
-// ─── Workers' compensation coverage election ─────────────────────────────────
-// Two options: a "ghost" policy (default — the minimum coverage needed to work
-// with JCCS) or a premium plan that adds health coverage at a higher cost.
-// Bilingual inline since most of the crew reads Spanish; the other onboarding
-// forms are English-only.
-
-// The production server rejects any request body over 1 MB (HTTP 413, before
-// PHP runs), and the ID photo travels inside the signed form's JSON along
-// with the signature. So shrink the photo — stepping down size/quality —
-// until it fits comfortably under that, leaving room for everything else.
-const ID_PHOTO_MAX_CHARS = 450_000          // data-URL length (~330 KB of JPEG)
+// ─── Workers' Compensation quote request ─────────────────────────────────────
+// Mirrors the "Solicitud de Cotización — Workers' Compensation" PDF. The
+// applicant first picks individual vs. company; fields that don't apply to
+// their choice are hidden (see WC_FIELDS `only` in utils/workersComp).
+// Bilingual inline since most of the crew reads Spanish.
 const SIGN_REQUEST_MAX_BYTES = 950_000      // keep under the server's 1 MB cap
-const ID_PHOTO_STEPS = [[1400, 0.75], [1200, 0.7], [1000, 0.65], [900, 0.6], [800, 0.55], [700, 0.5]]
 
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload  = () => resolve(img)
-    img.onerror = () => reject(new Error('unreadable'))
-    img.src = src
-  })
-}
-
-// `source` is a File (fresh pick) or a data URL (photo already in the form).
-async function compressIdPhoto(source) {
-  const isFile = typeof source !== 'string'
-  const url = isFile ? URL.createObjectURL(source) : source
-  try {
-    const img = await loadImage(url)
-    let out = null
-    for (const [maxDim, quality] of ID_PHOTO_STEPS) {
-      const scale  = Math.min(1, maxDim / Math.max(img.width, img.height))
-      const canvas = document.createElement('canvas')
-      canvas.width  = Math.round(img.width * scale)
-      canvas.height = Math.round(img.height * scale)
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-      out = canvas.toDataURL('image/jpeg', quality)
-      if (out.length <= ID_PHOTO_MAX_CHARS) break
-    }
-    return out
-  } finally {
-    if (isFile) URL.revokeObjectURL(url)
-  }
-}
-
-function IdPhotoField({ value, onChange, disabled, L }) {
-  const [busy, setBusy] = useState(false)
-  const [err, setErr]   = useState('')
-  const pick = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setBusy(true); setErr('')
-    try { onChange(await compressIdPhoto(file)) }
-    catch { setErr(L('Could not read that photo. Try another one.', 'No se pudo leer esa foto. Intente con otra.')) }
-    finally { setBusy(false) }
+function WcChoice({ name, options, value, multi, onChange, disabled, L }) {
+  const list = multi ? (value ?? []) : value
+  const toggle = (k) => {
+    if (!multi) return onChange(k)
+    onChange(list.includes(k) ? list.filter((x) => x !== k) : [...list, k])
   }
   return (
-    <div>
-      {value ? (
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-2">
-          <img src={value} alt={L('Photo ID', 'Foto de identificación')} className="max-h-64 mx-auto rounded-lg object-contain" />
-        </div>
-      ) : (
-        <div className="rounded-xl border-2 border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-          {L('No photo yet', 'Sin foto todavía')}
-        </div>
-      )}
-      {!disabled && (
-        <label className={`mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-          busy ? 'bg-gray-100 text-gray-400' : 'bg-brand-500 text-white hover:bg-brand-600'
-        }`}>
-          <input type="file" accept="image/*" className="hidden" onChange={pick} disabled={busy} />
-          {busy ? L('Processing…', 'Procesando…') : value ? L('Retake / change photo', 'Tomar otra / cambiar foto') : L('Take or upload photo', 'Tomar o subir foto')}
-        </label>
-      )}
-      {err && <p className="text-xs text-red-600 mt-1">{err}</p>}
-      <p className="text-xs text-gray-400 mt-1">
-        {L("Driver's license, state ID, passport, or consular ID (matrícula). Make sure the name and photo are readable.",
-           'Licencia de conducir, ID estatal, pasaporte o matrícula consular. Asegúrese de que el nombre y la foto se lean bien.')}
-      </p>
+    <div className="flex flex-wrap gap-2">
+      {options.map(([k, en, es]) => {
+        const on = multi ? list.includes(k) : value === k
+        return (
+          <label key={k} className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm ${disabled ? '' : 'cursor-pointer'} ${
+            on ? 'border-brand-500 bg-brand-100/40 font-semibold text-gray-900' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+          }`}>
+            <input type={multi ? 'checkbox' : 'radio'} name={name} checked={on} onChange={() => toggle(k)} disabled={disabled} />
+            {L(en, es)}
+          </label>
+        )
+      })}
     </div>
   )
 }
 
-function WcPlanCard({ id, plan, desc, bullets, onChange, disabled, L }) {
-  const active = plan === id
+function WcField({ f, data, onChange, disabled, lang, L }) {
+  const value    = data[f.key]
+  const setValue = (v) => onChange({ ...data, [f.key]: v })
+  const required = typeof f.required === 'function' ? f.required(data) : f.required
+  const label    = wcLabel(f, data, lang)
+  let input
+  if (f.type === 'yesno' || f.type === 'choice' || f.type === 'checks') {
+    input = <WcChoice name={f.key} options={f.options} value={value} multi={f.type === 'checks'} onChange={setValue} disabled={disabled} L={L} />
+  } else if (f.type === 'textarea') {
+    input = <textarea disabled={disabled} className={`${inputCls} resize-y`} rows={f.rows ?? 3} value={value ?? ''} onChange={(e) => setValue(e.target.value)} />
+  } else {
+    const type = { number: 'number', date: 'date', email: 'email', tel: 'tel' }[f.type] ?? 'text'
+    input = (
+      <input disabled={disabled} className={inputCls} type={type} value={value ?? ''} onChange={(e) => setValue(e.target.value)}
+        inputMode={f.type === 'money' ? 'decimal' : undefined} min={f.type === 'number' ? 0 : undefined}
+        placeholder={f.type === 'money' ? '$' : undefined} />
+    )
+  }
   return (
-    <label className={`block rounded-2xl border-2 p-4 transition-all ${disabled ? '' : 'cursor-pointer'} ${
-      active ? 'border-brand-500 bg-brand-100/40' : 'border-gray-200 bg-white hover:border-gray-300'
-    }`}>
-      <div className="flex items-start gap-3">
-        <input type="radio" name="wc_plan" className="mt-1" value={id} checked={active}
-          onChange={onChange} disabled={disabled} />
-        <div className="min-w-0">
-          <p className="text-sm font-bold text-gray-900">{L(WC_PLANS[id].en, WC_PLANS[id].es)}</p>
-          <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
-          <ul className="mt-2 space-y-1">
-            {bullets.map(([ok, text]) => (
-              <li key={text} className="flex gap-2 text-xs text-gray-700">
-                <span className={ok ? 'text-green-600' : 'text-gray-400'}>{ok ? '✓' : '✕'}</span>{text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </label>
+    <div className={f.wide ? 'sm:col-span-2' : ''}>
+      <FI label={label} required={required}>{input}</FI>
+    </div>
   )
 }
 
 function WorkersCompForm({ data, onChange, disabled, isEs }) {
-  const L    = (en, es) => (isEs ? es : en)
-  const set  = (field) => (e) => onChange({ ...data, [field]: e.target.value })
-  const fmt  = (v) => v ?? ''
-  const plan = data.plan ?? 'ghost'
-  const tier = data.health_tier ?? 'self'
-  const needsDependents = plan === 'premium' && tier !== 'self'
-
+  const L      = (en, es) => (isEs ? es : en)
+  const lang   = isEs ? 'es' : 'en'
+  const filing = data.filing_type
   return (
     <div className="space-y-6">
-      <div className="bg-blue-50 rounded-xl p-3 text-xs text-blue-900">
-        {L(
-          `Everyone who works on ${COMPANY.name} job sites must have workers' compensation coverage on file. Choose a plan below and complete the information the insurance carrier needs to issue your policy. The office will confirm the final cost with you before coverage starts.`,
-          `Toda persona que trabaje en obras de ${COMPANY.name} debe tener cobertura de compensación laboral registrada. Elija un plan abajo y complete la información que la aseguradora necesita para emitir su póliza. La oficina le confirmará el costo final antes de que empiece la cobertura.`
-        )}
-      </div>
-
-      {/* Plan choice */}
-      <div>
-        <p className="text-sm font-semibold text-gray-800 mb-3">
-          {L('1 — Choose Your Coverage', '1 — Elija Su Cobertura')} <span className="text-red-500">*</span>
+      <div className="rounded-xl overflow-hidden border border-gray-200">
+        <div className="bg-[#16344d] text-white px-4 py-3">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-white/80">{L('Quote request', 'Solicitud de cotización')}</p>
+          <p className="text-lg font-bold">Workers’ Compensation</p>
+        </div>
+        <p className="px-4 py-2 text-xs text-gray-500 bg-gray-50">
+          {L('Fill in the fields and check the options that apply. Preliminary quote information — this is not coverage.',
+             'Complete los campos y marque las opciones correspondientes. Información preliminar de cotización — no constituye cobertura.')}
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <WcPlanCard
-            id="ghost" plan={plan} onChange={set('plan')} disabled={disabled} L={L}
-            desc={L('The basic insurance required to work with us. Lowest cost.', 'El seguro básico requerido para trabajar con nosotros. Menor costo.')}
-            bullets={[
-              [true,  L('Certificate of insurance that lets you work on our jobs', 'Certificado de seguro que le permite trabajar en nuestras obras')],
-              [true,  L('Meets our company and client requirements', 'Cumple los requisitos de la compañía y de los clientes')],
-              [false, L('Does NOT pay your own medical bills or lost wages if you get hurt', 'NO paga sus propios gastos médicos ni salario perdido si se lastima')],
-              [false, L('No health coverage', 'Sin cobertura de salud')],
-            ]}
-          />
-          <WcPlanCard
-            id="premium" plan={plan} onChange={set('plan')} disabled={disabled} L={L}
-            desc={L('Everything in the ghost policy, plus health coverage. Higher cost.', 'Todo lo de la póliza fantasma, más cobertura de salud. Mayor costo.')}
-            bullets={[
-              [true, L('Certificate of insurance that lets you work on our jobs', 'Certificado de seguro que le permite trabajar en nuestras obras')],
-              [true, L('Meets our company and client requirements', 'Cumple los requisitos de la compañía y de los clientes')],
-              [true, L('Health coverage for you (and family, if added)', 'Cobertura de salud para usted (y su familia, si la agrega)')],
-              [true, L('More expensive than the ghost policy', 'Más caro que la póliza fantasma')],
-            ]}
-          />
-        </div>
       </div>
 
-      {/* Insured information */}
+      {/* Individual vs. company — drives which questions appear */}
       <div>
-        <p className="text-sm font-semibold text-gray-800 mb-3">{L('2 — Your Information', '2 — Su Información')}</p>
+        <p className="text-sm font-semibold text-gray-800 mb-2">
+          {L('Are you applying for workers’ comp as an individual, or as a company with other workers under you?',
+             '¿Solicita workers’ comp como individuo, o como compañía con otros trabajadores a su cargo?')} <span className="text-red-500">*</span>
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <FI label={L('Full Legal Name', 'Nombre Legal Completo')} required>
-            <input disabled={disabled} className={inputCls} value={fmt(data.legal_name)} onChange={set('legal_name')} />
-          </FI>
-          <FI label={L('Date of Birth', 'Fecha de Nacimiento')}>
-            <input disabled={disabled} className={inputCls} type="date" value={fmt(data.dob)} onChange={set('dob')} />
-          </FI>
-          <FI label={L('Tax ID Type', 'Tipo de Número Fiscal')} required>
-            <select disabled={disabled} className={_selectCls} value={fmt(data.tax_id_type)} onChange={set('tax_id_type')}>
-              <option value="">{L('Select…', 'Seleccione…')}</option>
-              <option value="ssn">SSN</option>
-              <option value="itin">ITIN</option>
-              <option value="fein">FEIN / EIN</option>
-            </select>
-          </FI>
-          <FI label={L('Tax ID Number', 'Número Fiscal')} required>
-            <input disabled={disabled} className={inputCls} value={fmt(data.tax_id)} onChange={set('tax_id')} placeholder="XXX-XX-XXXX" />
-          </FI>
-          <FI label={L('Phone', 'Teléfono')}>
-            <input disabled={disabled} className={inputCls} type="tel" value={fmt(data.phone)} onChange={set('phone')} placeholder="(555) 000-0000" />
-          </FI>
-          <FI label={L('Email', 'Correo Electrónico')}>
-            <input disabled={disabled} className={inputCls} type="email" value={fmt(data.email)} onChange={set('email')} />
-          </FI>
-          <FI label={L('Home Address', 'Dirección')} required>
-            <input disabled={disabled} className={inputCls} value={fmt(data.address)} onChange={set('address')} />
-          </FI>
-          <FI label={L('City, State, ZIP', 'Ciudad, Estado, Código Postal')} required>
-            <input disabled={disabled} className={inputCls} value={fmt(data.city_state_zip)} onChange={set('city_state_zip')} />
-          </FI>
-        </div>
-        <div className="mt-4">
-          <FI label={L('Photo of Your ID', 'Foto de Su Identificación')} required>
-            <IdPhotoField value={data.id_photo} onChange={(v) => onChange({ ...data, id_photo: v })} disabled={disabled} L={L} />
-          </FI>
-        </div>
-      </div>
-
-      {/* Work / underwriting */}
-      <div>
-        <p className="text-sm font-semibold text-gray-800 mb-3">{L('3 — Your Work', '3 — Su Trabajo')}</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <FI label={L('Main Trade', 'Oficio Principal')} required>
-            <select disabled={disabled} className={_selectCls} value={fmt(data.trade)} onChange={set('trade')}>
-              <option value="">{L('Select…', 'Seleccione…')}</option>
-              {WC_TRADES.map(([v, en, es]) => <option key={v} value={v}>{L(en, es)}</option>)}
-            </select>
-          </FI>
-          <FI label={L('Years of Experience', 'Años de Experiencia')}>
-            <input disabled={disabled} className={inputCls} type="number" min="0" step="1" value={fmt(data.years_experience)} onChange={set('years_experience')} />
-          </FI>
-          <div className="sm:col-span-2">
-            <FI label={L('Describe the work you do', 'Describa el trabajo que hace')} required>
-              <textarea disabled={disabled} className={`${inputCls} resize-none`} rows={2} value={fmt(data.job_duties)} onChange={set('job_duties')}
-                placeholder={L('e.g. hang and finish drywall, interior trim, ladder work up to 12 ft', 'ej. instalar y terminar drywall, molduras interiores, trabajo en escalera hasta 12 pies')} />
-            </FI>
-          </div>
-          <FI label={L('Requested Start Date', 'Fecha de Inicio Solicitada')}>
-            <input disabled={disabled} className={inputCls} type="date" value={fmt(data.effective_date)} onChange={set('effective_date')} />
-          </FI>
-        </div>
-      </div>
-
-      {/* Health coverage — premium only */}
-      {plan === 'premium' && (
-        <div>
-          <p className="text-sm font-semibold text-gray-800 mb-3">{L('4 — Health Coverage', '4 — Cobertura de Salud')}</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FI label={L('Who should be covered?', '¿A quién se debe cubrir?')} required>
-              <select disabled={disabled} className={_selectCls} value={tier} onChange={set('health_tier')}>
-                {WC_TIERS.map(([v, en, es]) => <option key={v} value={v}>{L(en, es)}</option>)}
-              </select>
-            </FI>
-            <FI label={L('Current health insurance (if any)', 'Seguro de salud actual (si tiene)')}>
-              <input disabled={disabled} className={inputCls} value={fmt(data.current_insurance)} onChange={set('current_insurance')} placeholder={L('None', 'Ninguno')} />
-            </FI>
-          </div>
-
-          {needsDependents && (
-            <div className="mt-4">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                {L('Family members to cover', 'Familiares a cubrir')} <span className="text-red-500">*</span>
-              </p>
-              <div className="space-y-2">
-                {Array.from({ length: WC_DEPENDENT_SLOTS }, (_, i) => i + 1).map((n) => (
-                  <div key={n} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input disabled={disabled} className={inputCls} value={fmt(data[`dep${n}_name`])} onChange={set(`dep${n}_name`)}
-                      placeholder={`${n}. ${L('Full name', 'Nombre completo')}`} />
-                    <select disabled={disabled} className={_selectCls} value={fmt(data[`dep${n}_relationship`])} onChange={set(`dep${n}_relationship`)}>
-                      <option value="">{L('Relationship…', 'Parentesco…')}</option>
-                      <option value="spouse">{L('Spouse', 'Cónyuge')}</option>
-                      <option value="child">{L('Child', 'Hijo/a')}</option>
-                    </select>
-                    <input disabled={disabled} className={inputCls} type="date" value={fmt(data[`dep${n}_dob`])} onChange={set(`dep${n}_dob`)}
-                      aria-label={L('Date of birth', 'Fecha de nacimiento')} />
-                  </div>
-                ))}
+          {[
+            ['individual', L('Individual', 'Individual'), L('Just me — I work on my own, with no employees or helpers.', 'Solo yo — trabajo por mi cuenta, sin empleados ni ayudantes.')],
+            ['company', L('Company with workers', 'Compañía con trabajadores'), L('I have W-2 employees and/or 1099 contractors working under me.', 'Tengo empleados W-2 y/o contratistas 1099 trabajando para mí.')],
+          ].map(([k, title, desc]) => (
+            <label key={k} className={`block rounded-2xl border-2 p-4 transition-all ${disabled ? '' : 'cursor-pointer'} ${
+              filing === k ? 'border-brand-500 bg-brand-100/40' : 'border-gray-200 bg-white hover:border-gray-300'
+            }`}>
+              <div className="flex items-start gap-3">
+                <input type="radio" name="wc_filing_type" className="mt-1" checked={filing === k} disabled={disabled}
+                  onChange={() => onChange({ ...data, filing_type: k })} />
+                <div>
+                  <p className="text-sm font-bold text-gray-900">{title}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
+                </div>
               </div>
-            </div>
-          )}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {filing && wcVisibleSections(data).map((s) => (
+        <div key={s.id}>
+          <p className="rounded-lg bg-[#0b7c80] text-white text-sm font-bold px-3 py-2 mb-3">{L(...s.label)}</p>
+          {s.note && <p className="text-xs text-gray-500 mb-2">{L(...s.note)}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {wcVisibleFields(data, s.id).map((f) => (
+              <WcField key={f.key} f={f} data={data} onChange={onChange} disabled={disabled} lang={lang} L={L} />
+            ))}
+          </div>
+        </div>
+      ))}
+
+      {filing && (
+        <div className="text-xs text-gray-400 border-t border-gray-200 pt-3 space-y-1">
+          <p>{L('* Tax IDs are stored securely and shared only with the insurance agent.', '* Los números fiscales se guardan de forma segura y solo se comparten con el agente de seguros.')}</p>
+          <p>{L(
+            `By signing below, I certify the information above is true and complete, and I authorize ${COMPANY.name} to share it with its insurance agent and carrier to obtain a workers' compensation quote. I understand this is preliminary quote information and does not constitute coverage.`,
+            `Al firmar abajo, certifico que la información anterior es verdadera y completa, y autorizo a ${COMPANY.name} a compartirla con su agente y aseguradora para obtener una cotización de workers' compensation. Entiendo que es información preliminar de cotización y no constituye cobertura.`
+          )}</p>
         </div>
       )}
-
-      <p className="text-xs text-gray-400 border-t border-gray-200 pt-3">
-        {plan === 'premium'
-          ? L(
-              `By signing below, I elect the Premium Plan with health coverage and understand it costs more than the ghost policy. I certify the information above is true and complete, and I authorize ${COMPANY.name} to share it with its insurance agent and carrier to obtain my coverage.`,
-              `Al firmar abajo, elijo el Plan Premium con cobertura de salud y entiendo que cuesta más que la póliza fantasma. Certifico que la información anterior es verdadera y completa, y autorizo a ${COMPANY.name} a compartirla con su agente y aseguradora para obtener mi cobertura.`
-            )
-          : L(
-              `By signing below, I elect the Ghost Policy. I understand it is the insurance required to work with ${COMPANY.name} and that it does NOT pay my own medical bills or lost wages if I am injured. I certify the information above is true and complete, and I authorize ${COMPANY.name} to share it with its insurance agent and carrier to obtain my coverage.`,
-              `Al firmar abajo, elijo la Póliza Fantasma. Entiendo que es el seguro requerido para trabajar con ${COMPANY.name} y que NO paga mis propios gastos médicos ni salario perdido si me lastimo. Certifico que la información anterior es verdadera y completa, y autorizo a ${COMPANY.name} a compartirla con su agente y aseguradora para obtener mi cobertura.`
-            )}
-      </p>
     </div>
   )
 }
 
-// Returns an error string, or '' when the workers' comp form is complete.
-function validateWorkersComp(d, isEs) {
-  const L = (en, es) => (isEs ? es : en)
-  // What the insurance carrier needs up front: full name, photo ID, tax ID /
-  // SSN, address and type of work. (Property type is always commercial —
-  // filled in on the Excel export, not asked.)
-  const req = ['legal_name', 'tax_id_type', 'tax_id', 'address', 'city_state_zip', 'trade', 'job_duties']
-  if (req.some((f) => !String(d[f] ?? '').trim())) return L('Please complete all required fields.', 'Complete todos los campos obligatorios.')
-  if (!d.id_photo) return L('Please add a photo of your ID.', 'Agregue una foto de su identificación.')
-  if (d.plan === 'premium' && d.health_tier !== 'self') {
-    const has = (n) => d[`dep${n}_name`]?.trim()
-    const listed = Array.from({ length: WC_DEPENDENT_SLOTS }, (_, i) => i + 1).filter(has)
-    if (!listed.length) return L('Add at least one family member to cover.', 'Agregue al menos un familiar a cubrir.')
-    if (listed.some((n) => !d[`dep${n}_relationship`] || !d[`dep${n}_dob`])) {
-      return L('Each family member needs a relationship and date of birth.', 'Cada familiar necesita parentesco y fecha de nacimiento.')
-    }
-  }
-  return ''
-}
+// ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function MyDocuments() {
   const { user } = useAuthStore()
@@ -782,12 +610,10 @@ export default function MyDocuments() {
     setError('')
     setAgreed(false)
     setFormData(def.id === 'workers_comp' ? {
-      plan: 'ghost',
-      health_tier: 'self',
-      legal_name: user?.name ?? '',
+      full_name: user?.name ?? '',
       phone: user?.phone ?? '',
       email: user?.email ?? '',
-      effective_date: format(new Date(), 'yyyy-MM-dd'),
+      start_date: format(new Date(), 'yyyy-MM-dd'),
     } : {})
     setSignedData(null)
     if (existing?.signed_at) {
@@ -821,18 +647,18 @@ export default function MyDocuments() {
     }
 
     if (activeType.id === 'workers_comp') {
-      const msg = validateWorkersComp(formData, isEs)
+      const msg = validateWorkersComp(formData, isEs ? 'es' : 'en')
       if (msg) { setError(msg); return }
     }
 
     setSaving(true); setError('')
     try {
       let data = Object.keys(formData).length ? formData : { acknowledged: true }
-      // A photo picked before the size cap existed (or an unusually detailed
-      // one) can still be too big — shrink it again rather than make them retake.
-      if (activeType.id === 'workers_comp' && data.id_photo?.length > ID_PHOTO_MAX_CHARS) {
-        data = { ...data, id_photo: await compressIdPhoto(data.id_photo) }
-        setFormData(data)
+      // Workers' comp: store only the answers that apply to the chosen filing
+      // type (switching individual ↔ company can leave stale answers behind).
+      if (activeType.id === 'workers_comp') {
+        const keep = new Set(['filing_type', ...wcVisibleFields(data).map((f) => f.key)])
+        data = Object.fromEntries(Object.entries(data).filter(([k]) => keep.has(k)))
       }
       const payload = {
         agreement_type: activeType.id,
@@ -841,8 +667,8 @@ export default function MyDocuments() {
       }
       if (JSON.stringify(payload).length > SIGN_REQUEST_MAX_BYTES) {
         setError(isEs
-          ? 'La foto de identificación es demasiado grande. Tome otra foto más de cerca, solo de la identificación.'
-          : 'The ID photo is too large. Retake it closer, showing only the ID.')
+          ? 'El formulario es demasiado largo. Acorte las listas de empleados o contratistas e intente de nuevo.'
+          : 'The form is too long. Shorten the employee or contractor lists and try again.')
         return
       }
       await signAgreement(payload)
@@ -851,8 +677,8 @@ export default function MyDocuments() {
     } catch (err) {
       if (err?.response?.status === 413) {
         setError(isEs
-          ? 'El envío es demasiado grande. Toque “Tomar otra / cambiar foto” y vuelva a tomar la foto de su identificación.'
-          : 'The submission is too large. Tap “Retake / change photo” and take the ID photo again.')
+          ? 'El envío es demasiado grande. Acorte los textos largos e intente de nuevo.'
+          : 'The submission is too large. Shorten the longer answers and try again.')
       } else {
         setError(err?.response?.data?.error ?? (isEs ? 'No se pudo guardar. Intente de nuevo.' : 'Could not save. Try again.'))
       }

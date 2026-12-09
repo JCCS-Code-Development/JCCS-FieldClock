@@ -1,23 +1,14 @@
-// Builds the insurance-agent spreadsheet from the workers' comp coverage forms.
+// Builds the insurance-agent spreadsheet from the workers' comp quote requests:
+// one row per submission, one column per question on the form (blank where a
+// question doesn't apply — e.g. the W-2/1099 questions for individuals).
 // exceljs is imported lazily so it's only downloaded when an admin exports.
 import { format, parseISO } from 'date-fns'
-import { WC_DEPENDENT_SLOTS, wcReport } from './workersComp'
+import { WC_FIELDS, wcReport, wcLabel, wcValue, wcFilingLabel, wcVisibleFields } from './workersComp'
 
 const fmtDate = (v) => {
   if (!v) return ''
   try { return format(parseISO(v), 'MM/dd/yyyy') } catch { return v }
 }
-
-// Natural size of a data-URL image, to keep the ID photo's aspect ratio.
-const imageSize = (src) => new Promise((resolve) => {
-  const img = new Image()
-  img.onload  = () => resolve({ w: img.naturalWidth, h: img.naturalHeight })
-  img.onerror = () => resolve(null)
-  img.src = src
-})
-
-const PHOTO_W = 220   // px in the sheet
-const PHOTO_H = 140
 
 export async function downloadWorkersCompExcel({ forms, missing }, lang = 'en') {
   const R = wcReport(lang)
@@ -26,70 +17,41 @@ export async function downloadWorkersCompExcel({ forms, missing }, lang = 'en') 
   wb.creator = 'JCCS FieldClock'
   wb.created = new Date()
 
+  // One column per question. `owner_coverage` is asked in two places (company
+  // vs. individual wording) but is a single answer, so keep one column for it.
+  const seen = new Set()
+  const fields = WC_FIELDS.filter((f) => !seen.has(f.key) && seen.add(f.key))
+  const wide = (f) => (f.type === 'textarea' ? 40 : f.type === 'yesno' ? 10 : 18)
+
   // ── Sheet 1: one row per signed form ─────────────────────────────────────
   const ws = wb.addWorksheet(R.sheet, { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }] })
   const cols = [
-    [R.name, 26], [R.plan, 30], [R.taxIdType, 11], [R.taxId, 16],
-    [R.dob, 13], [R.phone, 16], [R.email, 28], [R.address, 30], [R.cityStateZip, 24],
-    [R.trade, 16], [R.work, 40], [R.propertyType, 14],
-    [R.years, 10], [R.start, 14], [R.healthFor, 22], [R.currentIns, 20],
-    [R.family, 40], [R.signed, 13], [R.photo, PHOTO_W / 7],
+    [wcLabel(fields[0], {}, lang), 26],
+    [R.filing, 18],
+    // Tax ID gets its individual wording ("SSN / ITIN"), not "(if different)".
+    ...fields.slice(1).map((f) => [wcLabel(f, { filing_type: f.ind ? 'individual' : '' }, lang).replace(/\*$/, ''), wide(f)]),
+    [R.signed, 13],
   ]
   ws.columns = cols.map(([header, width]) => ({ header, width }))
   const head = ws.getRow(1)
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2D2B4E' } }
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF16344D' } }
   head.alignment = { vertical: 'middle', wrapText: true }
-  head.height = 32
+  head.height = 45
 
-  const photoCol = cols.length - 1   // 0-based
   for (const [i, f] of forms.entries()) {
     const d = f.form_data ?? {}
-    const premium = d.plan === 'premium'
-    const dependents = premium && d.health_tier !== 'self'
-      ? Array.from({ length: WC_DEPENDENT_SLOTS }, (_, k) => k + 1)
-          .filter((n) => d[`dep${n}_name`]?.trim())
-          .map((n) => `${d[`dep${n}_name`]} (${R.relLabel(d[`dep${n}_relationship`])}, ${R.dobShort} ${fmtDate(d[`dep${n}_dob`])})`)
-          .join('\n')
-      : ''
+    const applies = new Set(wcVisibleFields(d).map((x) => x.key))
+    const val = (fld) => (applies.has(fld.key) ? wcValue(fld, d, lang) : '')
     const row = ws.addRow([
-      d.legal_name || f.name,
-      R.planLabel(d.plan),
-      (d.tax_id_type ?? '').toUpperCase(),
-      d.tax_id ?? '',
-      fmtDate(d.dob),
-      d.phone || f.phone || '',
-      d.email || f.email || '',
-      d.address ?? '',
-      d.city_state_zip ?? '',
-      R.tradeLabel(d.trade),
-      d.job_duties ?? '',
-      R.commercial,
-      d.years_experience ?? '',
-      fmtDate(d.effective_date),
-      premium ? R.tierLabel(d.health_tier) : '',
-      premium ? (d.current_insurance ?? '') : '',
-      dependents,
+      d.full_name || f.name,
+      wcFilingLabel(d, lang),
+      ...fields.slice(1).map(val),
       fmtDate(f.signed_at),
-      d.id_photo ? '' : R.notOnFile,
     ])
     row.alignment = { vertical: 'top', wrapText: true }
-    ws.getCell(row.number, 4).numFmt = '@'   // keep leading zeros in SSNs
-
-    if (d.id_photo) {
-      const m = d.id_photo.match(/^data:image\/(jpeg|png|webp);base64,(.+)$/)
-      if (m && m[1] !== 'webp') {
-        const size = await imageSize(d.id_photo)
-        const scale = size ? Math.min(PHOTO_W / size.w, PHOTO_H / size.h) : 1
-        const id = wb.addImage({ base64: m[2], extension: m[1] === 'jpeg' ? 'jpeg' : 'png' })
-        ws.addImage(id, {
-          tl: { col: photoCol + 0.05, row: row.number - 1 + 0.05 },
-          ext: { width: size ? size.w * scale : PHOTO_W, height: size ? size.h * scale : PHOTO_H },
-          editAs: 'oneCell',
-        })
-        row.height = PHOTO_H * 0.75 + 8   // px → points
-      }
-    }
+    // Keep leading zeros in tax IDs.
+    fields.forEach((fld, k) => { if (fld.secret) ws.getCell(row.number, k + 2).numFmt = '@' })
     if (i % 2 === 1) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } }
   }
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } }

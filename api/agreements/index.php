@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             "SELECT u.id, u.name, u.pay_type, u.pay_structure, u.is_active, u.wc_exempt, u.hr_exempt,
                     ea.agreement_type, ea.signed_at,
                     CASE WHEN ea.agreement_type = 'workers_comp'
-                         THEN JSON_UNQUOTE(JSON_EXTRACT(ea.form_data, '$.plan')) END AS wc_plan
+                         THEN JSON_UNQUOTE(JSON_EXTRACT(ea.form_data, '$.filing_type')) END AS wc_filing
              FROM users u
              LEFT JOIN employee_agreements ea ON ea.user_id = u.id
              WHERE u.role != 'contractor'
@@ -43,12 +43,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                     'wc_exempt' => (bool)$row['wc_exempt'],
                     'hr_exempt' => (bool)$row['hr_exempt'],
                     'agreements' => [],
-                    'wc_plan'    => null,
+                    'wc_filing'  => null,
                 ];
             }
             if ($row['agreement_type']) {
                 $byUser[$uid]['agreements'][$row['agreement_type']] = $row['signed_at'] ?? null;
-                if ($row['wc_plan'] && $row['signed_at']) $byUser[$uid]['wc_plan'] = $row['wc_plan'];
+                if ($row['wc_filing'] && $row['signed_at']) $byUser[$uid]['wc_filing'] = $row['wc_filing'];
             }
         }
         echo json_encode(['employees' => array_values($byUser)]);

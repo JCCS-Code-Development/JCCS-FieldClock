@@ -45,18 +45,14 @@ if ($existing && $existing['signed_at']) {
     exit;
 }
 
-// Workers' comp carries the employee's ID photo inline as a JPEG data URL
-// (compressed client-side). Require it, and keep it to a sane size/type.
+// Workers' comp quote request: must say whether it's filed as an individual
+// or as a company. This also turns away submissions of the old ghost/premium
+// coverage form from a phone still running a cached copy of the app.
 if ($type === 'workers_comp') {
-    $photo = $body['form_data']['id_photo'] ?? '';
-    if (!is_string($photo) || !preg_match('#^data:image/(jpeg|png|webp);base64,#', $photo)) {
+    $filing = $body['form_data']['filing_type'] ?? '';
+    if (!in_array($filing, ['individual', 'company'], true)) {
         http_response_code(422);
-        echo json_encode(['error' => 'A photo of your ID is required.']);
-        exit;
-    }
-    if (strlen($photo) > 1024 * 1024) {   // server caps whole requests at 1 MB anyway
-        http_response_code(422);
-        echo json_encode(['error' => 'ID photo is too large — please retake it.']);
+        echo json_encode(['error' => 'This form has been updated. Close the app completely, reopen it, and fill out the new form. / Este formulario fue actualizado. Cierre la app por completo, vuelva a abrirla y llene el nuevo formulario.']);
         exit;
     }
 }

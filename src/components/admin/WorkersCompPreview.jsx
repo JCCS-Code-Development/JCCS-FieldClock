@@ -1,17 +1,17 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import Button from '../ui/Button'
-import { WC_DEPENDENT_SLOTS, wcReport } from '../../utils/workersComp'
+import { wcReport, wcSummary, wcFilingLabel } from '../../utils/workersComp'
 
-// On-screen review of every workers' comp form before downloading the Excel
-// file for the insurance agent, in English or Spanish (the toggle also sets
-// the Excel file's language). Tax IDs are masked here; the Excel file has
-// them in full.
+// On-screen review of every workers' comp quote request before downloading
+// the Excel file for the insurance agent, in English or Spanish (the toggle
+// also sets the Excel file's language). Tax IDs are masked here; the Excel
+// file has them in full.
 
 const fmtDate = (v) => { if (!v) return '—'; try { return format(parseISO(v), 'MM/dd/yyyy') } catch { return v } }
 const mask = (v) => {
   const s = String(v ?? '').replace(/\D/g, '')
-  return s ? `•••-••-${s.slice(-4)}` : '—'
+  return s ? `•••••${s.slice(-4)}` : '—'
 }
 
 function Th({ children }) {
@@ -21,14 +21,33 @@ function Td({ children, className = '' }) {
   return <td className={`px-3 py-2 align-top text-sm text-gray-800 ${className}`}>{children}</td>
 }
 
+export function WorkersCompSummary({ data, lang, maskSecret = true }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {wcSummary(data ?? {}, lang, { maskSecret }).map((s) => (
+        <div key={s.id}>
+          <p className="text-xs font-bold text-teal-700 uppercase tracking-wide mb-1">{s.label}</p>
+          <dl className="text-sm space-y-1">
+            {s.rows.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-gray-500">{label}</dt>
+                <dd className="font-medium text-gray-900 whitespace-pre-wrap break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function WorkersCompPreview({ data, onDownload, downloading, lang, onLangChange }) {
-  const [photo, setPhoto] = useState(null)
-  const [tab, setTab]     = useState('forms')
+  const [tab, setTab]   = useState('forms')
+  const [open, setOpen] = useState(null)
   const R       = wcReport(lang)
   const forms   = data?.forms ?? []
   const missing = data?.missing ?? []
-  const premiumCount = forms.filter((f) => f.form_data?.plan === 'premium').length
-  const noPhoto      = forms.filter((f) => !f.form_data?.id_photo).length
+  const companies = forms.filter((f) => f.form_data?.filing_type === 'company').length
 
   return (
     <div className="flex flex-col gap-4">
@@ -36,10 +55,9 @@ export default function WorkersCompPreview({ data, onDownload, downloading, lang
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
           <span className="px-3 py-1 rounded-full bg-green-100 text-green-700">{forms.length} {R.submitted}</span>
-          <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-700">{forms.length - premiumCount} {R.ghostShort}</span>
-          <span className="px-3 py-1 rounded-full bg-teal-100 text-teal-700">{premiumCount} {R.premiumShort}</span>
+          <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-700">{forms.length - companies} {wcFilingLabel({ filing_type: 'individual' }, lang)}</span>
+          <span className="px-3 py-1 rounded-full bg-teal-100 text-teal-700">{companies} {wcFilingLabel({ filing_type: 'company' }, lang)}</span>
           {missing.length > 0 && <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-700">{missing.length} {R.notSubmitted}</span>}
-          {noPhoto > 0 && <span className="px-3 py-1 rounded-full bg-red-100 text-red-700">{noPhoto} {R.missingPhoto}</span>}
         </div>
         <div className="flex items-center gap-2">
           <div className="flex rounded-lg border border-gray-200 overflow-hidden text-sm font-semibold">
@@ -74,59 +92,47 @@ export default function WorkersCompPreview({ data, onDownload, downloading, lang
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <Th>{R.photo}</Th><Th>{R.name}</Th><Th>{R.plan}</Th><Th>{R.taxId}</Th><Th>{R.address}</Th>
-                  <Th>{R.phone} / {R.email}</Th><Th>{R.workCol}</Th><Th>{R.startCol}</Th><Th>{R.healthFor}</Th><Th>{R.signed}</Th>
+                  <Th>{R.name}</Th><Th>{R.filing}</Th><Th>{R.taxId}</Th><Th>{R.contact}</Th>
+                  <Th>{R.work}</Th><Th>{R.start}</Th><Th>{R.signed}</Th><Th />
                 </tr>
               </thead>
               <tbody>
                 {forms.map((f) => {
                   const d = f.form_data ?? {}
-                  const premium = d.plan === 'premium'
-                  const deps = premium && d.health_tier !== 'self'
-                    ? Array.from({ length: WC_DEPENDENT_SLOTS }, (_, i) => i + 1).filter((n) => d[`dep${n}_name`]?.trim())
-                    : []
+                  const company = d.filing_type === 'company'
+                  const isOpen = open === f.user_id
                   return (
-                    <tr key={f.user_id} className={`border-b border-gray-100 ${f.is_active ? '' : 'opacity-60'}`}>
-                      <Td>
-                        {d.id_photo ? (
-                          <button onClick={() => setPhoto({ src: d.id_photo, name: d.legal_name || f.name })} title={R.viewId}>
-                            <img src={d.id_photo} alt="ID" className="w-16 h-11 object-cover rounded-md border border-gray-200 hover:ring-2 hover:ring-brand-400" />
+                    <Fragment key={f.user_id}>
+                      <tr className={`border-b border-gray-100 ${f.is_active ? '' : 'opacity-60'}`}>
+                        <Td className="font-semibold whitespace-nowrap">
+                          {d.full_name || f.name}
+                          {company && d.company_name && <span className="block text-xs font-normal text-gray-500">{d.company_name}</span>}
+                        </Td>
+                        <Td>
+                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${company ? 'bg-teal-100 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>
+                            {wcFilingLabel(d, lang)}
+                          </span>
+                        </Td>
+                        <Td className="whitespace-nowrap font-mono text-xs">
+                          {company && <span className="block">EIN {mask(d.company_ein)}</span>}
+                          {d.personal_tax_id && <span className="block text-gray-500">{mask(d.personal_tax_id)}</span>}
+                        </Td>
+                        <Td className="text-xs whitespace-nowrap">{d.phone || f.phone || '—'}<span className="block text-gray-500">{d.email || f.email}</span></Td>
+                        <Td className="min-w-[220px] text-xs">{d.work_detail}</Td>
+                        <Td className="text-xs whitespace-nowrap">{fmtDate(d.start_date)}</Td>
+                        <Td className="text-xs whitespace-nowrap">{fmtDate(f.signed_at)}</Td>
+                        <Td>
+                          <button onClick={() => setOpen(isOpen ? null : f.user_id)} className="text-xs font-semibold text-brand-600 hover:underline whitespace-nowrap">
+                            {isOpen ? R.hide : R.details}
                           </button>
-                        ) : <span className="text-xs font-semibold text-red-600">{R.none}</span>}
-                      </Td>
-                      <Td className="font-semibold whitespace-nowrap">
-                        {d.legal_name || f.name}
-                        {d.dob && <span className="block text-xs font-normal text-gray-500">{R.dobShort} {fmtDate(d.dob)}</span>}
-                      </Td>
-                      <Td>
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${premium ? 'bg-teal-100 text-teal-700' : 'bg-gray-100 text-gray-600'}`}>
-                          {R.planShort(d.plan)}
-                        </span>
-                      </Td>
-                      <Td className="whitespace-nowrap font-mono text-xs">
-                        <span className="block text-gray-500">{(d.tax_id_type ?? '').toUpperCase()}</span>{mask(d.tax_id)}
-                      </Td>
-                      <Td className="min-w-[160px]">{d.address}<span className="block text-xs text-gray-500">{d.city_state_zip}</span></Td>
-                      <Td className="text-xs whitespace-nowrap">{d.phone || f.phone || '—'}<span className="block text-gray-500">{d.email || f.email}</span></Td>
-                      <Td className="min-w-[200px]">
-                        <span className="font-medium">{R.tradeLabel(d.trade)}</span>
-                        <span className="block text-xs text-gray-500">{d.job_duties}</span>
-                      </Td>
-                      <Td className="text-xs whitespace-nowrap">{fmtDate(d.effective_date)}</Td>
-                      <Td className="text-xs min-w-[150px]">
-                        {premium ? (
-                          <>
-                            <span className="font-medium">{R.tierLabel(d.health_tier)}</span>
-                            {deps.map((n) => (
-                              <span key={n} className="block text-gray-500">
-                                {d[`dep${n}_name`]} ({R.relLabel(d[`dep${n}_relationship`])}, {fmtDate(d[`dep${n}_dob`])})
-                              </span>
-                            ))}
-                          </>
-                        ) : '—'}
-                      </Td>
-                      <Td className="text-xs whitespace-nowrap">{fmtDate(f.signed_at)}</Td>
-                    </tr>
+                        </Td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="border-b border-gray-100 bg-gray-50/60">
+                          <td colSpan={8} className="px-4 py-4"><WorkersCompSummary data={d} lang={lang} /></td>
+                        </tr>
+                      )}
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -153,15 +159,6 @@ export default function WorkersCompPreview({ data, onDownload, downloading, lang
       )}
 
       <p className="text-xs text-gray-400">{R.footer}</p>
-
-      {/* ID photo lightbox */}
-      {photo && (
-        <div className="fixed inset-0 z-[60] bg-black/80 flex flex-col items-center justify-center p-4" onClick={() => setPhoto(null)}>
-          <img src={photo.src} alt={`${photo.name} ID`} className="max-w-full max-h-[80vh] rounded-lg" />
-          <p className="text-white text-sm font-semibold mt-3">{photo.name}</p>
-          <p className="text-white/60 text-xs mt-1">{R.closeHint}</p>
-        </div>
-      )}
     </div>
   )
 }

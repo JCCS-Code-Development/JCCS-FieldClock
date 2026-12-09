@@ -6,7 +6,7 @@ import Spinner from '../../components/ui/Spinner'
 import Button from '../../components/ui/Button'
 import Modal from '../../components/ui/Modal'
 import Badge from '../../components/ui/Badge'
-import WorkersCompPreview from '../../components/admin/WorkersCompPreview'
+import WorkersCompPreview, { WorkersCompSummary } from '../../components/admin/WorkersCompPreview'
 import { listAgreements, getAgreement, resetAgreement, getWorkersCompExport } from '../../api/agreements'
 
 const ALL_TYPES = [
@@ -21,7 +21,7 @@ const ALL_TYPES = [
 
 const W2_ONLY = ['i9', 'w4']
 
-const WC_PLAN_LABEL = { ghost: 'Ghost', premium: 'Premium + Health' }
+const WC_FILING_LABEL = { individual: 'Individual', company: 'Company' }
 
 const COLOR_CHIP = {
   signed:  'bg-green-100 text-green-700',
@@ -187,9 +187,9 @@ export default function HRDocuments() {
                                   {format(parseISO(emp.agreements[t.id]), 'MMM d, yyyy')}
                                 </span>
                               )}
-                              {t.id === 'workers_comp' && isSigned && emp.wc_plan && (
-                                <span className={`block mt-1 text-[10px] font-semibold ${emp.wc_plan === 'premium' ? 'text-teal-700' : 'text-gray-500'}`}>
-                                  {WC_PLAN_LABEL[emp.wc_plan] ?? emp.wc_plan}
+                              {t.id === 'workers_comp' && isSigned && emp.wc_filing && (
+                                <span className={`block mt-1 text-[10px] font-semibold ${emp.wc_filing === 'company' ? 'text-teal-700' : 'text-gray-500'}`}>
+                                  {WC_FILING_LABEL[emp.wc_filing] ?? emp.wc_filing}
                                 </span>
                               )}
                             </button>
@@ -234,20 +234,21 @@ export default function HRDocuments() {
               <div><p className="text-xs text-gray-400 uppercase tracking-wide font-semibold">IP Address</p><p className="font-medium font-mono text-xs">{viewModal.data.ip_address ?? '—'}</p></div>
             </div>
 
-            {viewModal.type === 'workers_comp' && viewModal.data.form_data?.plan && (
-              <div className={`rounded-xl p-3 border text-sm font-semibold ${
-                viewModal.data.form_data.plan === 'premium' ? 'bg-teal-50 border-teal-200 text-teal-800' : 'bg-gray-50 border-gray-200 text-gray-700'
-              }`}>
-                Coverage elected: {viewModal.data.form_data.plan === 'premium' ? 'Premium Plan with Health Coverage' : 'Ghost Policy'}
+            {viewModal.type === 'workers_comp' && viewModal.data.form_data && (
+              <div className="bg-gray-50 rounded-xl p-4">
+                <p className="text-sm font-semibold text-gray-800 mb-3">
+                  Filing as: {WC_FILING_LABEL[viewModal.data.form_data.filing_type] ?? '—'}
+                </p>
+                <WorkersCompSummary data={viewModal.data.form_data} lang="en" maskSecret={false} />
               </div>
             )}
 
-            {viewModal.data.form_data && Object.keys(viewModal.data.form_data).length > 1 && (
+            {viewModal.type !== 'workers_comp' && viewModal.data.form_data && Object.keys(viewModal.data.form_data).length > 1 && (
               <div className="bg-gray-50 rounded-xl p-4">
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Form Data</p>
                 <div className="grid grid-cols-1 gap-1.5 text-sm">
                   {Object.entries(viewModal.data.form_data).map(([k, v]) => {
-                    if (!v || k === 'acknowledged' || k === 'id_photo') return null
+                    if (!v || k === 'acknowledged') return null
                     return (
                       <div key={k} className="flex justify-between gap-4">
                         <span className="text-gray-500 capitalize">{k.replace(/_/g, ' ')}</span>
