@@ -28,6 +28,33 @@ export const WC_SECTIONS = [
 
 const anyYes = (d, keys) => keys.some((k) => d[k] === 'yes')
 
+// Work allowed under a South Carolina limited General Contractor – Building
+// license (limited building contractor exam, Groups 1–3, up to three stories;
+// SC Code §40-11-230(B), §40-11-410): the Building subclassifications, plus
+// the ancillary work a Building licensee may self-perform (≤ 20% of the job).
+// Mechanical work (electrical, plumbing, HVAC) needs a separate license.
+export const WC_WORK_TYPES = [
+  ['drywall',         'Drywall, metal studs & partitions',          'Drywall, perfiles metálicos y divisiones'],
+  ['ceilings',        'Ceilings (acoustical / drywall)',            'Cielos rasos (acústicos / drywall)'],
+  ['painting',        'Painting & wall coverings',                  'Pintura y recubrimientos de pared'],
+  ['flooring',        'Flooring (tile, wood, vinyl — no carpet)',   'Pisos (cerámica, madera, vinil — sin alfombra)'],
+  ['doors_windows',   'Doors, frames, hardware & windows',          'Puertas, marcos, herrajes y ventanas'],
+  ['trim_cabinets',   'Trim, millwork, cabinets & countertops',     'Molduras, carpintería fina, gabinetes y mesones'],
+  ['fixtures',        'Fixtures & accessories (non-mechanical)',    'Accesorios y fijaciones (no mecánicos)'],
+  ['insulation',      'Insulation & waterproofing',                 'Aislamiento e impermeabilización'],
+  ['demolition',      'Selective / interior demolition',            'Demolición selectiva / interior'],
+  ['wood_framing',    'Wood framing (wood frame structures)',       'Estructuras de madera (framing)'],
+  ['masonry',         'Masonry (brick, block, foundations)',        'Mampostería (ladrillo, bloque, cimientos)'],
+  ['concrete',        'Concrete (slabs, sidewalks, curbs)',         'Concreto (losas, andenes, bordillos)'],
+  ['roofing',         'Roofing & roof decking',                     'Techos y cubiertas'],
+  ['structural_steel','Structural steel framing, welding & rigging','Estructura metálica, soldadura y montaje'],
+  ['misc_metals',     'Miscellaneous metals (railings, stairs, fences)', 'Metales misceláneos (barandas, escaleras, cercas)'],
+  ['metal_buildings', 'Pre-engineered metal buildings',             'Edificios metálicos prefabricados'],
+  ['glass_glazing',   'Glass & glazing',                            'Vidrio y cristalería'],
+  ['grading',         'Grading & site preparation',                 'Nivelación y preparación del terreno'],
+  ['other',           'Other',                                      'Otro'],
+]
+
 // type: text | textarea | date | number | money | email | tel | yesno | choice | checks
 export const WC_FIELDS = [
   // ── Applicant ──
@@ -45,9 +72,13 @@ export const WC_FIELDS = [
   { key: 'partners', section: 'applicant', type: 'textarea', only: 'company', wide: true, label: ['Partners’ full names and dates of birth', 'Nombres completos de socios y fechas de nacimiento'] },
 
   // ── Business activity ──
-  { key: 'work_detail', section: 'activity', type: 'textarea', required: true, wide: true, label: ['Describe the work you do (include specific tasks)', 'Detalle del trabajo que realiza (incluya tareas específicas)'] },
-  { key: 'years_experience', section: 'activity', type: 'number', label: ['Years of experience', 'Años de experiencia'] },
-  { key: 'work_states', section: 'activity', type: 'text', label: ['States where you work', 'Estados donde trabaja'] },
+  { key: 'work_types', section: 'activity', type: 'checks', required: true, wide: true, columns: true,
+    label: ['Work you do (check all that apply)', 'Trabajo que realiza (marque todo lo que corresponda)'],
+    options: WC_WORK_TYPES },
+  { key: 'work_other', section: 'activity', type: 'text', wide: true, required: (d) => (d.work_types ?? []).includes('other'),
+    show: (d) => (d.work_types ?? []).includes('other'), label: ['Other work — describe', 'Otro trabajo — describa'] },
+  { key: 'years_experience', section: 'activity', type: 'wheel', max: 50, label: ['Years of experience', 'Años de experiencia'] },
+  { key: 'work_states', section: 'activity', type: 'fixed', fixed: 'South Carolina', label: ['State where you work', 'Estado donde trabaja'] },
   { key: 'property_types', section: 'activity', type: 'checks', wide: true, label: ['Property types (check all that apply)', 'Tipo de propiedades (marque todas las que correspondan)'],
     options: [['residential_new', 'New residential', 'Residencial nueva'], ['residential_used', 'Existing residential', 'Residencial usada'],
               ['commercial_new', 'New commercial', 'Comercial nueva'], ['commercial_used', 'Existing commercial', 'Comercial usada'], ['other', 'Other', 'Otra']] },
@@ -74,8 +105,8 @@ export const WC_FIELDS = [
   // ── Policy history ──
   { key: 'had_gl', section: 'history', type: 'yesno', required: true, label: ['Have you had General Liability (GL) before?', '¿Ha tenido General Liability (GL) anteriormente?'] },
   { key: 'had_wc', section: 'history', type: 'yesno', required: true, label: ['Have you had Workers’ Compensation (WC) before?', '¿Ha tenido Workers’ Compensation (WC) anteriormente?'] },
-  { key: 'insurer', section: 'history', type: 'text', label: ['Current or previous insurance company', 'Compañía de seguros actual o anterior'] },
-  { key: 'policy_expiration', section: 'history', type: 'date', label: ['Current policy expiration date', 'Fecha de vencimiento de póliza actual'] },
+  { key: 'insurer', section: 'history', type: 'text', show: (d) => anyYes(d, ['had_gl', 'had_wc']), label: ['Current or previous insurance company', 'Compañía de seguros actual o anterior'] },
+  { key: 'policy_expiration', section: 'history', type: 'date', show: (d) => anyYes(d, ['had_gl', 'had_wc']), label: ['Current policy expiration date', 'Fecha de vencimiento de póliza actual'] },
   { key: 'claims_5y', section: 'history', type: 'yesno', required: true, label: ['Have you made any claim in the last 5 years?', '¿Ha realizado algún reclamo en los últimos 5 años?'] },
   { key: 'bankruptcy_5y', section: 'history', type: 'yesno', required: true, label: ['Have you declared bankruptcy in the last 5 years?', '¿Se ha declarado en bancarrota en los últimos 5 años?'] },
   { key: 'cancelled', section: 'history', type: 'yesno', required: true, label: ['Has GL or WC ever been cancelled, non-renewed or denied?', '¿Le han cancelado, no renovado o denegado GL o WC?'] },
@@ -141,7 +172,7 @@ const fmtDate = (v) => {
 // Readable value of one field. `maskSecret` hides all but the last 4 digits.
 export function wcValue(f, d, lang, { maskSecret = false } = {}) {
   const i = lang === 'es' ? 2 : 1
-  const v = d[f.key]
+  const v = f.fixed ?? d[f.key]
   if (isBlank(v)) return ''
   if (f.options) {
     const list = Array.isArray(v) ? v : [v]

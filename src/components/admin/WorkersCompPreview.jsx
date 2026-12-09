@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import Button from '../ui/Button'
-import { wcReport, wcSummary, wcFilingLabel } from '../../utils/workersComp'
+import { wcReport, wcSummary, wcFilingLabel, wcValue, WC_FIELDS } from '../../utils/workersComp'
 
 // On-screen review of every workers' comp quote request before downloading
 // the Excel file for the insurance agent, in English or Spanish (the toggle
@@ -118,7 +118,7 @@ export default function WorkersCompPreview({ data, onDownload, downloading, lang
                           {d.personal_tax_id && <span className="block text-gray-500">{mask(d.personal_tax_id)}</span>}
                         </Td>
                         <Td className="text-xs whitespace-nowrap">{d.phone || f.phone || '—'}<span className="block text-gray-500">{d.email || f.email}</span></Td>
-                        <Td className="min-w-[220px] text-xs">{d.work_detail}</Td>
+                        <Td className="min-w-[220px] text-xs">{wcValue(WC_FIELDS.find((x) => x.key === 'work_types'), d, lang)}{d.work_other ? ` — ${d.work_other}` : ''}</Td>
                         <Td className="text-xs whitespace-nowrap">{fmtDate(d.start_date)}</Td>
                         <Td className="text-xs whitespace-nowrap">{fmtDate(f.signed_at)}</Td>
                         <Td>

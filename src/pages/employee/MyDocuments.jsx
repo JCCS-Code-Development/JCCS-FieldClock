@@ -428,22 +428,22 @@ function W4Form({ data, onChange, disabled }) {
 // Bilingual inline since most of the crew reads Spanish.
 const SIGN_REQUEST_MAX_BYTES = 950_000      // keep under the server's 1 MB cap
 
-function WcChoice({ name, options, value, multi, onChange, disabled, L }) {
+function WcChoice({ name, options, value, multi, columns, onChange, disabled, L }) {
   const list = multi ? (value ?? []) : value
   const toggle = (k) => {
     if (!multi) return onChange(k)
     onChange(list.includes(k) ? list.filter((x) => x !== k) : [...list, k])
   }
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={columns ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'flex flex-wrap gap-2'}>
       {options.map(([k, en, es]) => {
         const on = multi ? list.includes(k) : value === k
         return (
-          <label key={k} className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm ${disabled ? '' : 'cursor-pointer'} ${
+          <label key={k} className={`flex items-start gap-2 px-3 py-2 rounded-lg border text-sm min-w-0 break-words ${disabled ? '' : 'cursor-pointer'} ${
             on ? 'border-brand-500 bg-brand-100/40 font-semibold text-gray-900' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
           }`}>
-            <input type={multi ? 'checkbox' : 'radio'} name={name} checked={on} onChange={() => toggle(k)} disabled={disabled} />
-            {L(en, es)}
+            <input type={multi ? 'checkbox' : 'radio'} name={name} className="mt-0.5 flex-shrink-0" checked={on} onChange={() => toggle(k)} disabled={disabled} />
+            <span className="min-w-0">{L(en, es)}</span>
           </label>
         )
       })}
@@ -459,19 +459,29 @@ function WcField({ f, data, onChange, disabled, lang, L }) {
   const label    = required ? wcLabel(f, data, lang).replace(/\*$/, '') : wcLabel(f, data, lang)
   let input
   if (f.type === 'yesno' || f.type === 'choice' || f.type === 'checks') {
-    input = <WcChoice name={f.key} options={f.options} value={value} multi={f.type === 'checks'} onChange={setValue} disabled={disabled} L={L} />
+    input = <WcChoice name={f.key} options={f.options} value={value} multi={f.type === 'checks'} columns={f.columns} onChange={setValue} disabled={disabled} L={L} />
+  } else if (f.type === 'fixed') {
+    input = <div className={`${inputCls} bg-gray-50 text-gray-700`}>{f.fixed}</div>
+  } else if (f.type === 'wheel') {
+    // A <select> opens as a scroll wheel on phones.
+    input = (
+      <select disabled={disabled} className={_selectCls} value={value ?? ''} onChange={(e) => setValue(e.target.value)}>
+        <option value="">{L('Select…', 'Seleccione…')}</option>
+        {Array.from({ length: f.max + 1 }, (_, n) => <option key={n} value={String(n)}>{n === f.max ? `${n}+` : n}</option>)}
+      </select>
+    )
   } else if (f.type === 'textarea') {
     input = <textarea disabled={disabled} className={`${inputCls} resize-y`} rows={f.rows ?? 3} value={value ?? ''} onChange={(e) => setValue(e.target.value)} />
   } else {
     const type = { number: 'number', date: 'date', email: 'email', tel: 'tel' }[f.type] ?? 'text'
     input = (
-      <input disabled={disabled} className={inputCls} type={type} value={value ?? ''} onChange={(e) => setValue(e.target.value)}
+      <input disabled={disabled} className={`${inputCls} min-w-0 max-w-full ${type === 'date' ? 'appearance-none bg-white text-left' : ''}`} type={type} value={value ?? ''} onChange={(e) => setValue(e.target.value)}
         inputMode={f.type === 'money' ? 'decimal' : undefined} min={f.type === 'number' ? 0 : undefined}
         placeholder={f.type === 'money' ? '$' : undefined} />
     )
   }
   return (
-    <div className={f.wide ? 'sm:col-span-2' : ''}>
+    <div className={`min-w-0 ${f.wide ? 'sm:col-span-2' : ''}`}>
       <FI label={label} required={required}>{input}</FI>
     </div>
   )
@@ -617,7 +627,8 @@ export default function MyDocuments() {
       full_name: user?.name ?? '',
       phone: user?.phone ?? '',
       email: user?.email ?? '',
-      start_date: format(new Date(), 'yyyy-MM-dd'),
+      start_date: '2027-01-01',   // default start for everyone
+      work_states: 'South Carolina',
     } : {})
     setSignedData(null)
     if (existing?.signed_at) {
@@ -663,6 +674,7 @@ export default function MyDocuments() {
       if (activeType.id === 'workers_comp') {
         const keep = new Set(['filing_type', ...wcVisibleFields(data).map((f) => f.key)])
         data = Object.fromEntries(Object.entries(data).filter(([k]) => keep.has(k)))
+        data.work_states = 'South Carolina'
       }
       const payload = {
         agreement_type: activeType.id,
@@ -827,7 +839,7 @@ export default function MyDocuments() {
 
       {/* ── Signing overlay ──────────────────────────────────────────────── */}
       {activeType && createPortal(
-        <div id="doc-sign-root" style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 9999, overflowY: 'auto' }}>
+        <div id="doc-sign-root" style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 9999, overflowY: 'auto', overflowX: 'hidden' }}>
 
           {/* Header bar */}
           <div className="no-print sticky top-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between z-10">
