@@ -34,6 +34,13 @@ WHERE name LIKE '%Valentina%' AND name LIKE '%Valencia%';
 SELECT id, name, pay_type, wc_exempt, hr_exempt FROM `users`
 WHERE name LIKE '%Valentina%' AND name LIKE '%Valencia%';
 
+-- 4b) Julianna Calle also fills it out (to see it in the app). Clears both
+--     the workers' comp and the all-documents exemption.
+UPDATE `users` SET `wc_exempt` = 0, `hr_exempt` = 0
+WHERE name LIKE '%Julianna%' AND name LIKE '%Calle%';
+SELECT id, name, role, pay_type, is_active, wc_exempt, hr_exempt FROM `users`
+WHERE name LIKE '%Julianna%' AND name LIKE '%Calle%';
+
 -- 5) Who has to fill out the form now (active, 1099, not exempt):
 SELECT name FROM `users`
 WHERE is_active = 1 AND role != 'contractor' AND pay_type != 'w2'
