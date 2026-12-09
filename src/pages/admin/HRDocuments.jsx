@@ -20,6 +20,8 @@ const ALL_TYPES = [
 ]
 
 const W2_ONLY = ['i9', 'w4']
+// Workers' comp is for 1099 people only — W-2 employees are paid through ADP.
+const wcNotApplicable = (emp) => emp.pay_type === 'w2' && !emp.agreements?.workers_comp
 
 const WC_FILING_LABEL = { individual: 'Individual', company: 'Company' }
 
@@ -97,11 +99,12 @@ export default function HRDocuments() {
   const relevantTypes = (emp) => emp.hr_exempt ? [] :
     ALL_TYPES.filter((t) =>
       (!W2_ONLY.includes(t.id) || emp.pay_type === 'w2') &&
-      !(t.id === 'workers_comp' && emp.wc_exempt && !emp.agreements?.workers_comp))
+      !(t.id === 'workers_comp' && (wcNotApplicable(emp) || (emp.wc_exempt && !emp.agreements?.workers_comp))))
 
   const statusFor = (emp, typeId) => {
     if (emp.hr_exempt && !emp.agreements?.[typeId]) return 'exempt'
     if (W2_ONLY.includes(typeId) && emp.pay_type !== 'w2') return 'na'
+    if (typeId === 'workers_comp' && wcNotApplicable(emp)) return 'na'
     if (typeId === 'workers_comp' && emp.wc_exempt && !emp.agreements?.workers_comp) return 'exempt'
     return emp.agreements?.[typeId] ? 'signed' : 'pending'
   }

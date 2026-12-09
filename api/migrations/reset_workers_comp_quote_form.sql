@@ -4,8 +4,8 @@
 --
 -- Deletes EVERY existing workers' comp submission so everyone shows as
 -- pending again and gets the orange "documents to sign" banner. Other
--- onboarding documents are untouched. wc_exempt / hr_exempt people still
--- aren't asked.
+-- onboarding documents are untouched. Only 1099 people are asked — W-2
+-- employees (paid through ADP) and wc_exempt / hr_exempt people aren't.
 --
 -- THIS CANNOT BE UNDONE. The old rows hold SSNs, ID photos and signatures.
 -- Before running it, download the current Excel from HR Compliance →
@@ -24,3 +24,18 @@ DELETE FROM `employee_agreements` WHERE `agreement_type` = 'workers_comp';
 
 -- 3) Check: should be 0.
 SELECT COUNT(*) AS remaining FROM `employee_agreements` WHERE `agreement_type` = 'workers_comp';
+
+-- 4) Valentina Valencia must fill out the new form: remove her exemption.
+--    (The form is only for 1099 people — W-2 employees are paid through ADP
+--    and are never asked. If she shows as W-2 below, she still won't be
+--    asked until her pay type is 1099.)
+UPDATE `users` SET `wc_exempt` = 0
+WHERE name LIKE '%Valentina%' AND name LIKE '%Valencia%';
+SELECT id, name, pay_type, wc_exempt, hr_exempt FROM `users`
+WHERE name LIKE '%Valentina%' AND name LIKE '%Valencia%';
+
+-- 5) Who has to fill out the form now (active, 1099, not exempt):
+SELECT name FROM `users`
+WHERE is_active = 1 AND role != 'contractor' AND pay_type != 'w2'
+  AND wc_exempt = 0 AND hr_exempt = 0
+ORDER BY name;

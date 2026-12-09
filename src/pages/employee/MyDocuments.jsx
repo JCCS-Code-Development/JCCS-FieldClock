@@ -65,7 +65,8 @@ const AGREEMENT_DEFS = [
     desc: 'Information the insurance agent needs to quote your workers\' comp, as an individual or as a company.',
     title_es: "Solicitud de Cotización — Workers' Compensation",
     desc_es: 'Información que el agente de seguros necesita para cotizar su workers\' comp, como individuo o como compañía.',
-    required_for: ['all'],
+    // 1099 people only — W-2 employees are paid through ADP, which covers them.
+    required_for: ['1099'],
     has_form: true,
   },
 ]
@@ -577,7 +578,7 @@ export default function MyDocuments() {
 
   const requiredDefs = hrExempt ? [] : AGREEMENT_DEFS.filter((d) =>
     !(d.id === 'workers_comp' && wcExempt) &&
-    (d.required_for.includes('all') || (d.required_for.includes('w2') && user?.pay_type === 'w2'))
+    (d.required_for.includes('all') || d.required_for.includes(user?.pay_type === 'w2' ? 'w2' : '1099'))
   )
 
   // Always ask for our own record by user_id. Without it, an admin viewing

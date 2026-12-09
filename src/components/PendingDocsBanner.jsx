@@ -43,9 +43,9 @@ export default function PendingDocsBanner() {
       const required = d.hr_exempt ? [] : [
         ...REQUIRED_ALL,
         ...(user.pay_type === 'w2' ? REQUIRED_W2 : []),
-        // Workers' comp coverage form — everyone except people flagged exempt
-        // (users.wc_exempt, set per employee by an admin).
-        ...(d.wc_exempt ? [] : ['workers_comp']),
+        // Workers' comp quote request — 1099 people only (W-2 employees are
+        // paid through ADP), minus anyone flagged exempt (users.wc_exempt).
+        ...(d.wc_exempt || user.pay_type === 'w2' ? [] : ['workers_comp']),
       ]
       const unsignedNotes = notes.filter((n) => !n.borrower_signed_at).length
       setPendingCount(required.filter((r) => !signed.has(r)).length + unsignedNotes)

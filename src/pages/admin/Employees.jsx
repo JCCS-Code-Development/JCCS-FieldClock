@@ -494,7 +494,7 @@ export default function AdminEmployees() {
                     onChange={(e) => setForm((f) => ({ ...f, wc_exempt: e.target.checked }))} />
                   <span>
                     <span className="text-sm font-medium text-gray-700 block">Exempt from workers' comp form</span>
-                    <span className="text-xs text-gray-400">Won't be asked to fill out the Workers' Compensation Coverage form (no orange banner).</span>
+                    <span className="text-xs text-gray-400">Won't be asked to fill out the Workers' Compensation Quote Request (no orange banner). W-2 employees (paid through ADP) are never asked.</span>
                   </span>
                 </label>
               )}
