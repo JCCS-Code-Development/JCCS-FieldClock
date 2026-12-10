@@ -328,14 +328,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $userId   = ($payeeType === 'employee'  && !empty($body['user_id']))   ? (int)$body['user_id']   : null;
         $vendorId = ($payeeType === 'vendor'    && !empty($body['vendor_id'])) ? (int)$body['vendor_id'] : null;
 
-        $payeeName = sanitizeString($body['payee_name'] ?? '');
-        if ($payeeName === '' && $userId) {
-            $n = $pdo->prepare('SELECT name FROM users WHERE id = ?'); $n->execute([$userId]);
-            $payeeName = (string)$n->fetchColumn();
-        }
-        if ($payeeName === '' && $vendorId) {
-            $n = $pdo->prepare('SELECT name FROM vendors WHERE id = ?'); $n->execute([$vendorId]);
-            $payeeName = (string)$n->fetchColumn();
+        $payeeName    = sanitizeString($body['payee_name'] ?? '');
+        $payeeAddress = !empty($body['payee_address']) ? sanitizeString($body['payee_address']) : null;
+        // Picked from the list: take the name AND the mailing address from the
+        // employee/vendor record — the check prints whatever address is stored
+        // on it here (previously only the name was looked up, so vendor and
+        // employee checks printed with no address).
+        $lookup = $userId   ? $pdo->prepare('SELECT name, address FROM users WHERE id = ?')
+                : ($vendorId ? $pdo->prepare('SELECT name, address FROM vendors WHERE id = ?') : null);
+        if ($lookup) {
+            $lookup->execute([$userId ?: $vendorId]);
+            $rec = $lookup->fetch() ?: [];
+            if ($payeeName === '')     $payeeName    = (string)($rec['name'] ?? '');
+            if ($payeeAddress === null && !empty($rec['address'])) $payeeAddress = $rec['address'];
         }
         if ($payeeName === '') { http_response_code(422); exit(json_encode(['error' => 'A payee name is required.'])); }
 
@@ -349,7 +354,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $checkNum, $payeeType, $userId, $vendorId, $payeeName,
-            !empty($body['payee_address']) ? sanitizeString($body['payee_address']) : null,
+            $payeeAddress,
             $amount,
             !empty($body['memo']) ? sanitizeString($body['memo']) : null,
             !empty($body['pay_period_start']) ? sanitizeString($body['pay_period_start']) : null,
