@@ -8,7 +8,7 @@ const PAYEE_TYPE_LABELS = { vendor: 'Vendor/Provider', employee: 'Employee', con
 
 // A check stub has room for this many invoice lines. The API splits a payment
 // run into additional checks past this, so a stub never has to truncate.
-export const MAX_LINE_ITEMS = 5
+export const MAX_LINE_ITEMS = 7
 
 // ── Pay stub for every check cut from the registry — same table/typography
 // as every other check type in the app. Two shapes: an invoice-backed check
@@ -53,7 +53,7 @@ function MiscEarningsStatement({ ck, checkDate }) {
           lumped-together total. Anything else (a one-off adjustment) keeps
           the single reason row. */}
       {items.length > 0 ? (
-        <table style={{ width: '100%', borderCollapse: 'collapse', border: `0.5pt solid ${ES.border}` }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', border: `0.5pt solid ${ES.border}`, tableLayout: 'fixed' }}>
           <thead>
             <tr>
               <th style={{ ...esH({ textAlign: 'left', paddingLeft: '6pt', width: '18%' }) }}>Estimate #</th>
@@ -74,7 +74,7 @@ function MiscEarningsStatement({ ck, checkDate }) {
                   <td style={{ ...esC({ textAlign: 'left', paddingLeft: '6pt' }) }}>
                     {it ? (it.invoice_number ? `#${String(it.invoice_number).replace(/^#/, '')}` : '—') : ' '}
                   </td>
-                  <td style={{ ...esC({ textAlign: 'left', paddingLeft: '6pt', fontSize: '7.5pt' }) }}>
+                  <td style={{ ...esC({ textAlign: 'left', paddingLeft: '6pt', fontSize: '7.5pt', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }) }}>
                     {it ? (it.location || it.description || '—') : ' '}
                   </td>
                   <td style={{ ...esC({ textAlign: 'right', paddingRight: '6pt', fontWeight: 600 }) }}>

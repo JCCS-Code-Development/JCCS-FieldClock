@@ -15,7 +15,7 @@ $SOURCES     = ['payroll', 'contractor', 'vendor', 'donation', 'misc', 'manual']
 // A printed check stub itemizes each invoice it pays (estimate #, invoice #,
 // project) and only has room for this many lines. Paying more than this in one
 // run cuts additional checks rather than overflowing — or hiding — the rest.
-const MAX_INVOICES_PER_CHECK = 5;
+const MAX_INVOICES_PER_CHECK = 7;
 
 // Check numbers on a split run follow the physical stock: the admin gives the
 // number of the first check and the rest continue the sequence. A non-numeric
