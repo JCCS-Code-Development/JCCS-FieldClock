@@ -189,17 +189,34 @@ const WC_INCOME_YEAR = 2026;
 // payroll gross (hours, gas, bonus) + flat-rate payments + contractor-invoice
 // checks that actually went out (printed or cleared — not drafts or voids).
 function wcGrossIncome(PDO $pdo, int $uid, int $year): float {
-    $rows    = payrollAnnualSummary($pdo, $year, $uid);
-    $payroll = $rows ? (float)$rows[0]['annual']['gross'] : 0.0;
+    $rows  = payrollAnnualSummary($pdo, $year, $uid);
+    $total = $rows ? (float)$rows[0]['annual']['gross'] : 0.0;
 
-    $flat = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM flat_rate_payments
-                           WHERE user_id = ? AND status = 'issued' AND YEAR(period_start) = ?");
-    $flat->execute([$uid, $year]);
+    // Optional sources — a table that doesn't exist on this database (e.g.
+    // flat_rate_payments was never migrated to production) counts as zero
+    // instead of failing the whole form.
+    $extras = [
+        "SELECT COALESCE(SUM(amount), 0) FROM flat_rate_payments
+         WHERE user_id = ? AND status = 'issued' AND YEAR(period_start) = ?",
+        "SELECT COALESCE(SUM(amount), 0) FROM check_registry
+         WHERE user_id = ? AND source = 'contractor'
+           AND status IN ('printed','cleared') AND YEAR(issued_date) = ?",
+    ];
+    foreach ($extras as $sql) {
+        try {
+            $q = $pdo->prepare($sql);
+            $q->execute([$uid, $year]);
+            $total += (float)$q->fetchColumn();
+        } catch (PDOException $e) {
+            error_log('wcGrossIncome: ' . $e->getMessage());
+        }
+    }
+    return round($total, 2);
+}
 
-    $contract = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM check_registry
-                               WHERE user_id = ? AND source = 'contractor'
-                                 AND status IN ('printed','cleared') AND YEAR(issued_date) = ?");
-    $contract->execute([$uid, $year]);
-
-    return round($payroll + (float)$flat->fetchColumn() + (float)$contract->fetchColumn(), 2);
+// Same, but never throws — for places where a missing figure must not block
+// anything (listing documents, signing the form). Null means "couldn't compute".
+function wcGrossIncomeSafe(PDO $pdo, int $uid, int $year): ?float {
+    try { return wcGrossIncome($pdo, $uid, $year); }
+    catch (Throwable $e) { error_log('wcGrossIncome: ' . $e->getMessage()); return null; }
 }

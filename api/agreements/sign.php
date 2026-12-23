@@ -60,7 +60,8 @@ if ($type === 'workers_comp') {
 // Gross income comes from payroll records, never from what the phone sent.
 if ($type === 'workers_comp' && is_array($body['form_data'] ?? null)) {
     require_once __DIR__ . '/../payroll/_annual.php';
-    $body['form_data']['gross_sales']       = wcGrossIncome($pdo, (int)$auth['user_id'], WC_INCOME_YEAR);
+    $gross = wcGrossIncomeSafe($pdo, (int)$auth['user_id'], WC_INCOME_YEAR);
+    if ($gross !== null) $body['form_data']['gross_sales'] = $gross;
     $body['form_data']['gross_income_year'] = WC_INCOME_YEAR;
 }
 

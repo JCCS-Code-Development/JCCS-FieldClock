@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             'wc_required' => (bool)$flags['wc_required'],
             'hr_exempt'  => (bool)$flags['hr_exempt'],
             'wc_income_year'  => WC_INCOME_YEAR,
-            'wc_gross_income' => wcGrossIncome($pdo, (int)$uid, WC_INCOME_YEAR),
+            'wc_gross_income' => wcGrossIncomeSafe($pdo, (int)$uid, WC_INCOME_YEAR),
         ]);
     }
     exit;
