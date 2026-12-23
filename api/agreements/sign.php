@@ -57,6 +57,13 @@ if ($type === 'workers_comp') {
     }
 }
 
+// Gross income comes from payroll records, never from what the phone sent.
+if ($type === 'workers_comp' && is_array($body['form_data'] ?? null)) {
+    require_once __DIR__ . '/../payroll/_annual.php';
+    $body['form_data']['gross_sales']       = wcGrossIncome($pdo, (int)$auth['user_id'], WC_INCOME_YEAR);
+    $body['form_data']['gross_income_year'] = WC_INCOME_YEAR;
+}
+
 $formData = isset($body['form_data']) ? json_encode($body['form_data']) : null;
 
 // Behind a proxy/CDN, X-Forwarded-For is often a comma-separated list

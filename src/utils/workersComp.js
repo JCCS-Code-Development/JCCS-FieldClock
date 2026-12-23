@@ -83,7 +83,10 @@ export const WC_FIELDS = [
     options: [['residential_new', 'New residential', 'Residencial nueva'], ['residential_used', 'Existing residential', 'Residencial usada'],
               ['commercial_new', 'New commercial', 'Comercial nueva'], ['commercial_used', 'Existing commercial', 'Comercial usada'], ['other', 'Other', 'Otra']] },
   { key: 'property_other', section: 'activity', type: 'text', show: (d) => (d.property_types ?? []).includes('other'), label: ['Which other?', '¿Cuál?'] },
-  { key: 'gross_sales', section: 'activity', type: 'money', label: ['Estimated annual gross sales ($)', 'Gross sales anual estimado ($)'] },
+  // Filled in from payroll records (hours, gas, bonuses, flat-rate and
+  // contractor-invoice checks) — read-only, and the server overwrites it on sign.
+  { key: 'gross_sales', section: 'activity', type: 'fixed', money: true,
+    label: ['Gross annual income received in 2026 ($)', 'Ingreso bruto anual recibido en 2026 ($)'] },
 
   // ── Staff (company) ──
   { key: 'w2_count', section: 'staff', type: 'number', only: 'company', label: ['Number of W-2 employees', 'Número de empleados W-2'] },
@@ -178,7 +181,7 @@ export function wcValue(f, d, lang, { maskSecret = false } = {}) {
     const list = Array.isArray(v) ? v : [v]
     return list.map((x) => f.options.find(([k]) => k === x)?.[i] ?? x).join(', ')
   }
-  if (f.type === 'money') return fmtMoney(v)
+  if (f.type === 'money' || f.money) return fmtMoney(v)
   if (f.type === 'date')  return fmtDate(v)
   if (f.secret && maskSecret) {
     const digits = String(v).replace(/\D/g, '')

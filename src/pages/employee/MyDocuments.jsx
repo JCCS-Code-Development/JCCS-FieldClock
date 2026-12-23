@@ -11,7 +11,7 @@ import Spinner from '../../components/ui/Spinner'
 import LoanNoteOverlay from '../../components/LoanNoteOverlay'
 import { listMyLoanNotes } from '../../api/loans'
 import { formatCurrency } from '../../utils/format'
-import { wcVisibleFields, wcVisibleSections, wcLabel, validateWorkersComp } from '../../utils/workersComp'
+import { wcVisibleFields, wcVisibleSections, wcLabel, validateWorkersComp, wcValue } from '../../utils/workersComp'
 
 const COMPANY = { name: 'JCCS Services LLC', state: 'South Carolina' }
 
@@ -461,7 +461,7 @@ function WcField({ f, data, onChange, disabled, lang, L }) {
   if (f.type === 'yesno' || f.type === 'choice' || f.type === 'checks') {
     input = <WcChoice name={f.key} options={f.options} value={value} multi={f.type === 'checks'} columns={f.columns} onChange={setValue} disabled={disabled} L={L} />
   } else if (f.type === 'fixed') {
-    input = <div className={`${inputCls} bg-gray-50 text-gray-700`}>{f.fixed}</div>
+    input = <div className={`${inputCls} bg-gray-50 text-gray-700`}>{wcValue(f, data, lang) || '—'}</div>
   } else if (f.type === 'wheel') {
     // A <select> opens as a scroll wheel on phones.
     input = (
@@ -568,6 +568,7 @@ export default function MyDocuments() {
   const [agreements, setAgreements]     = useState([])
   const [wcExempt, setWcExempt]         = useState(false)
   const [wcRequired, setWcRequired]     = useState(false)  // W-2 employee an admin asked to fill out workers' comp
+  const [wcGross, setWcGross]           = useState(null)   // gross income received this year, from payroll records
   const [hrExempt, setHrExempt]         = useState(false)
   const [loading, setLoading]           = useState(true)
   const [activeType, setActiveType]     = useState(null)
@@ -602,7 +603,7 @@ export default function MyDocuments() {
     if (!user?.id) return
     setLoading(true)
     listAgreements({ user_id: user.id })
-      .then((d) => { setAgreements(d.agreements ?? []); setWcExempt(!!d.wc_exempt); setWcRequired(!!d.wc_required); setHrExempt(!!d.hr_exempt) })
+      .then((d) => { setAgreements(d.agreements ?? []); setWcExempt(!!d.wc_exempt); setWcRequired(!!d.wc_required); setHrExempt(!!d.hr_exempt); setWcGross(d.wc_gross_income ?? null) })
       .finally(() => setLoading(false))
   }, [user?.id])
 
@@ -629,6 +630,7 @@ export default function MyDocuments() {
       email: user?.email ?? '',
       start_date: '2027-01-01',   // default start for everyone
       work_states: 'South Carolina',
+      gross_sales: wcGross ?? '',   // from payroll; the server recomputes it on sign
     } : {})
     setSignedData(null)
     if (existing?.signed_at) {
@@ -675,6 +677,7 @@ export default function MyDocuments() {
         const keep = new Set(['filing_type', ...wcVisibleFields(data).map((f) => f.key)])
         data = Object.fromEntries(Object.entries(data).filter(([k]) => keep.has(k)))
         data.work_states = 'South Carolina'
+        if (wcGross != null) data.gross_sales = wcGross
       }
       const payload = {
         agreement_type: activeType.id,
